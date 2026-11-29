@@ -1,5 +1,40 @@
 # Changelog
 
+## 1.7.5 — export keeps every save, and loops stop
+
+### For players
+
+- **Export while playing works now.** Exporting a game archive during a session
+  could leave out saves from other games. The archive now always carries every
+  save the browser holds, plus the ones written in this session.
+- **Looped sounds stop.** A sound the engine stops is now silenced; before, it
+  could keep playing.
+- **The frame-rate hint shows your screen.** With VSync the hint now names the
+  refresh rate it measured instead of leaving you to guess.
+- **A broken ZIP reports a clear error** instead of failing the import.
+
+### Engineering
+
+- `collectSaveFiles()` now reads every stored `files` row and merges the live
+  session tree over it (worker `fs-get-all`, or `GZ414.exportSaves()` for the
+  in-page engine), replacing the branch that trusted only the current session.
+  Both engine bundles were repacked for the worker change.
+- The worker's `FakeBufferSource` sends `streamId` — the gain-node id the page
+  keys its BufferSourceNodes by — when the engine stops a sound, and keeps that
+  id from `start()` so a stop after the engine disconnects still matches. The
+  duplicated gain-node walk became one `alSourceId()` helper.
+- `measureDisplayHz()` resolves 60 Hz after 1.5 s when the tab is hidden and
+  rAF never ticks.
+- `unzip()` skips an entry whose payload runs past the buffer instead of
+  throwing.
+- `driver.js` writes `opts.config` to `CFG_PATHS[0]`; the old name threw a
+  `ReferenceError` if that option were ever passed.
+- Removed the dead `fs-tree` request and handler, `audioDiag.events` and
+  `S.firstLaunch`.
+- CI runs `python3 tools/build.py --check` on every push, so both player
+  folders must still build.
+- `dev/cdp.py` sends its pong unmasked, as the protocol requires.
+
 ## 1.7.4 — a lite download beside the normal one
 
 ### Packaging

@@ -111,7 +111,7 @@ window.GZ_ENGINES = (function () {
       saves: {
         keyPrefix: 'uz-',
         memRoot: '/home/web_user/.config/uzdoom',
-        // Measured from the engine's own file tree (fs-tree): UZDoom writes
+        // Measured from the engine's own file tree: UZDoom writes
         // saves to ~/.local/share/games/uzdoom/savegames, not
         // ~/.local/share/uzdoom, so the old root never saw a save.
         memSaveRoot: '/home/web_user/.local/share/games/uzdoom',

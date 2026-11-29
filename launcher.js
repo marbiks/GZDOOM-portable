@@ -80,7 +80,6 @@ const S = {
   pendingRecent: null,
   confirmAction: null,
   exportUrl: null,
-  firstLaunch: true,
 };
 
 /* ------------------------------------------------------------ formatting */
@@ -258,11 +257,11 @@ async function detectCaps() {
   };
   caps.ok = caps.worker && caps.offscreen && caps.webgl2 && caps.jspi;
   if (!caps.jspi) {
-    caps.reason = 'This browser does not expose JSPI (WebAssembly.Suspending / promising). The GZDoom build suspends on its main loop and needs it. Use a current Chromium browser (Chrome, Edge, Brave, Opera, Vivaldi) 137+, or Firefox with “javascript.options.wasm_js_promise_integration” enabled.';
+    caps.reason = 'This browser does not expose JSPI (WebAssembly.Suspending / promising), which the worker engines need. Update the browser, or use GZDoom 4.14.2.';
   } else if (!caps.webgl2) {
     caps.reason = 'WebGL2 could not start, even after four tries. If a game was just closed, the browser may still be releasing its GPU context: reload the page (F5) and press Start game again. If that does not help, enable hardware acceleration in the browser settings.';
   } else if (!caps.offscreen) {
-    caps.reason = 'OffscreenCanvas is unavailable. Use a current Chromium browser (Chrome, Edge, Brave, Opera, Vivaldi) or Firefox.';
+    caps.reason = 'OffscreenCanvas is unavailable, which the worker engines need. Update the browser, or use GZDoom 4.14.2.';
   } else if (!caps.worker) {
     caps.reason = 'Web Workers are unavailable in this browser.';
   } else {
@@ -714,6 +713,9 @@ function effectiveMaxfps() {
 /* Monitor refresh, sampled from animation frames (~0.5 s, once per load). */
 function measureDisplayHz() {
   return new Promise((resolve) => {
+    // A hidden tab never ticks rAF; without this the promise never settles and
+    // VSync stays on the 60 Hz fallback.
+    setTimeout(() => resolve(60), 1500);
     const t0 = performance.now();
     let n = 0;
     const tick = () => {
@@ -2156,6 +2158,7 @@ async function unzip(buf) {
     const lNameLen = dv.getUint16(localOff + 26, true);
     const lExtraLen = dv.getUint16(localOff + 28, true);
     const dataOff = localOff + 30 + lNameLen + lExtraLen;
+    if (dataOff + csize > u8.length) continue;
     let data = u8.subarray(dataOff, dataOff + csize);
     if (method === 8) {
       const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
@@ -2185,6 +2188,17 @@ function normalizeImportKey(name) {
 
 /* ------------------------------------------------------------ exporting */
 async function collectSaveFiles() {
+  // Every profile's rows go in first, then this session's live files are
+  // merged over them: a save written moments before Export is not in the store
+  // yet, and an archive built mid-session must still carry the other games'.
+  const byKey = new Map();
+  let keys = [];
+  try { keys = await store.keys('files'); } catch (_) {}
+  for (const k of keys) {
+    let r = null;
+    try { r = await store.get('files', k); } catch (_) { continue; }
+    if (r && r.data) byKey.set(k, { key: k, data: r.data, mtime: r.mtime });
+  }
   let files = null;
   if (S.worker) {
     // A live worker reports bare engine paths; store them with this launch's
@@ -2195,36 +2209,17 @@ async function collectSaveFiles() {
     // The in-page engine keeps its saves in its own MEMFS, and the watcher only
     // copies them out every couple of seconds: a save written just before the
     // player pressed Export was not in the store yet. Ask the engine for its
-    // tree, as the worker path does, and merge it over this profile's stored
-    // rows so config/ and screenshots/ entries the tree does not cover stay in
-    // the archive.
+    // tree, as the worker path does, and merge it over the stored rows.
     let found = null;
     try { found = window.GZ414.exportSaves(); } catch (_) { found = null; }
     if (found) {
-      const pre = S.profile ? 'prof/' + S.profile + '/' : '';
-      const byKey = new Map();
-      let keys = [];
-      try { keys = await store.keys('files'); } catch (_) {}
-      for (const k of keys) {
-        if (pre && !k.startsWith(pre)) continue;
-        let r = null;
-        try { r = await store.get('files', k); } catch (_) { continue; }
-        if (!r || !r.data) continue;
-        byKey.set(k, { key: k, data: r.data, mtime: r.mtime });
-      }
-      for (const [key, data] of Object.entries(found)) {
-        if (!data || !data.length) continue;
-        const k = toStoreKey(key);
-        byKey.set(k, { key: k, data, mtime: Date.now() });
-      }
-      files = Array.from(byKey.values());
+      files = Object.entries(found)
+        .filter(([, data]) => data && data.length)
+        .map(([key, data]) => ({ key: toStoreKey(key), data, mtime: Date.now() }));
     }
   }
-  if (!files) {
-    const rows = await store.all('files');
-    files = rows.filter((r) => r.data).map((r) => ({ key: r.key, data: r.data, mtime: r.mtime }));
-  }
-  return (files || []).sort((a, b) => a.key.localeCompare(b.key));
+  for (const f of files || []) byKey.set(f.key, f);
+  return Array.from(byKey.values()).sort((a, b) => a.key.localeCompare(b.key));
 }
 async function exportSaves() {
   const files = await collectSaveFiles();
@@ -2374,11 +2369,10 @@ function renderSettings() {
   renderBinds();
   updateQuotaHint();
 }
-/* The frame-rate modes mean the same thing on every engine. Two controls do
- * not, so the settings screen says which instead of pretending they all work
- * everywhere: the Renderer choice only exists in the 4.11.3 build. */
+/* The frame-rate modes mean the same thing on every engine; the settings screen
+ * names the refresh VSync will cap to. */
 function renderEngineLimits() {
-  const hint = document.querySelector('#fps-limit-row .hint');
+  const hint = document.getElementById('fps-hint');
   if (hint) {
     const hz = S.displayHz ? ' (this screen: ' + S.displayHz + ' Hz)' : '';
     hint.textContent = 'Only used when Frame rate is “Custom limit”. VSync caps every engine at the measured monitor refresh' + hz + '; Uncapped lets each engine run to its own limit.';

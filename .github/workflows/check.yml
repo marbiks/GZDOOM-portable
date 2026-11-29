@@ -31,3 +31,5 @@ jobs:
           fi
       - name: Bundles, version and registry agree with their source
         run: python3 tools/verify.py
+      - name: Both player folders can still be built
+        run: python3 tools/build.py --check

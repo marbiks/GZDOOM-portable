@@ -103,7 +103,7 @@
           try {
             for (const [path, bytes] of Object.entries(opts.stateFiles || {})) write(path, bytes);
             for (const [path, bytes] of Object.entries(opts.files || {})) write(path, bytes);
-            if (opts.config) write(CFG_PATH, new TextEncoder().encode(opts.config));
+            if (opts.config) write(CFG_PATHS[0], new TextEncoder().encode(opts.config));
             /* MEMFS has its own copy and this closure lives for the whole
              * session: keeping the inputs pinned meant a total conversion's
              * 190 MB of WADs stayed in RAM twice. The launcher keeps the File

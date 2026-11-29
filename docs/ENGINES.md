@@ -62,10 +62,15 @@ export/import, settings UI, wheel replay) is shared.
 The driver contract is:
 
 ```
-window.MYENGINE.start({ canvas, files, stateFiles, args, onLog, onReady, onAbort })
+window.MYENGINE.start({
+  canvas, files, stateFiles, config, args,
+  uncapped, capFps, onLog, onReady, onAbort,
+})
 ```
 
 with `files` as `{ '/name.wad': Uint8Array }` and `args` the engine command line.
+`config` is optional. `uncapped`/`capFps` let the driver choose rAF pacing for
+VSync versus its own limiter, matching the launcher's frame-rate setting.
 
 **`external`.** The engine cannot run from `file://`; `blockedReason` explains
 why and keeps Play disabled.

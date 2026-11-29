@@ -48,9 +48,9 @@ map pack will not start, try another engine entry.
   sign to 4.11.3. The **Invert mouse Y** setting (default off, per engine) drives
   the engine's own `invertmouse`.
 - Wheel: 4.11.3's SDL2 layer never registers a wheel listener, so the launcher
-  replays each notch as `[` / `]`, bound to `weapprev` / `weapnext` in the
-  generated config. 4.14.2 handles the wheel natively; the replay is harmless
-  there because those keys are unbound by default.
+  replays each notch as the weapon-cycle action in the generated config. 4.14.2
+  handles the wheel natively; the replay is harmless there because those keys
+  are unbound by default.
 
 ## Audio
 

@@ -42,3 +42,6 @@ config/*.ini
 
 # Local override of the launcher's own preferences export
 GZDoom-Portable-Saves-*.zip
+
+# local graph analysis output
+graphify-out/

@@ -257,7 +257,6 @@ const audioDiag = {
   plays: 0, frames: 0, bytes: 0,
   srcsCreated: 0, gainsCreated: 0, pannersCreated: 0, stops: 0,
   copyMs: 0, copyMax: 0, postMs: 0, postMax: 0,
-  events: [],
 };
 
 class _FakeAudioParam {
@@ -331,6 +330,17 @@ class _FakePannerNode {
   disconnect() { this._connectedTo = null; }
 }
 
+/* The page files each sound under its gain node's id, so both start and stop
+ * must report that id: a stop carrying only the source id matched nothing and
+ * looping sounds played on after the engine stopped them. */
+function alSourceId(node) {
+  while (node) {
+    if (node._kind === 'gain' || node.gain) return node._id;
+    node = node._connectedTo;
+  }
+  return 0;
+}
+
 class _FakeBufferSource {
   constructor() {
     this._id = _audioId++;
@@ -346,6 +356,7 @@ class _FakeBufferSource {
     this._skipCount = 0;
     this._started = false;
     this._stopped = false;
+    this._streamId = 0;
     this.onended = null;
   }
   get buffer() { return this._buffer; }
@@ -380,11 +391,7 @@ class _FakeBufferSource {
     // node. That gain node's id is the stable identity of the AL source, and
     // it is what the main thread needs to keep a stream in order and to reuse
     // one gain node instead of allocating one per chunk.
-    let cursor = this._connectedTo, alId = this._id;
-    while (cursor) {
-      if (cursor._kind === 'gain' || cursor.gain) { alId = cursor._id; break; }
-      cursor = cursor._connectedTo;
-    }
+    const alId = this._streamId = alSourceId(this._connectedTo) || this._id;
     const tPost = performance.now();
     self.postMessage({
       audio: 'play',
@@ -416,7 +423,8 @@ class _FakeBufferSource {
     if (this._stopped) return;
     this._stopped = true;
     audioDiag.stops++;
-    self.postMessage({ audio: 'stop', sourceId: this._id, when: when || 0 });
+    self.postMessage({ audio: 'stop', sourceId: this._id,
+      streamId: this._streamId || alSourceId(this._connectedTo) || this._id, when: when || 0 });
   }
   addEventListener() {} removeEventListener() {}
 }
@@ -1018,7 +1026,6 @@ self.onmessage = (e) => {
     case 'visibility': return handleVisibility(m);
     case 'fs-get-all':    return handleFsGetAll();
     case 'fs-write':      return handleFsWrite(m);
-    case 'fs-tree':       return handleFsTree();
     case 'release-gl':    return handleReleaseGl();
     default:
       self.postMessage({ type: 'log', stream: 'stderr', msg: '[worker] unknown message type: ' + m.type });
@@ -1236,28 +1243,6 @@ function handlePointerLock(m) {
   documentShim.pointerLockElement = m.locked ? self.__moduleCanvas : null;
   workerDiag.pointerLockSet = m.locked ? 1 : 0;
   documentShim.dispatchEvent(makeEvent('pointerlockchange', {}));
-}
-
-// Diagnostic: list files in the writable home tree. Used by the build tests to
-// confirm where the engine actually writes saves.
-function handleFsTree() {
-  const FS = self.Module.FS;
-  const out = [];
-  function walk(dir, depth) {
-    if (depth > 6) return;
-    let entries;
-    try { entries = FS.readdir(dir); } catch (_) { return; }
-    for (const name of entries) {
-      if (name === '.' || name === '..') continue;
-      const p = dir + '/' + name;
-      let st;
-      try { st = FS.stat(p); } catch (_) { continue; }
-      if (FS.isDir(st.mode)) walk(p, depth + 1);
-      else out.push(p + ':' + st.size);
-    }
-  }
-  walk('/home/web_user', 0);
-  self.postMessage({ type: 'fs-tree', files: out });
 }
 
 // Give the GPU context back before the page terminates this worker. A

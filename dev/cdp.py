@@ -76,9 +76,10 @@ class WS:
         payload = self._recv_exact(length)
         if opcode == 8:
             raise RuntimeError('websocket closed by peer')
-        if opcode == 9:  # ping
-            self.sock.sendall(b'\x8a' + bytes([0x80 | len(payload)]) + os.urandom(4) +
-                              bytes(b ^ 0 for b in payload))
+        if opcode == 9:  # ping: a client's pong is not masked
+            # shortcut: payloads over 125 bytes need the extended length form,
+            # upgrade when a browser sends a ping that large.
+            self.sock.sendall(b'\x8a' + bytes([len(payload)]) + payload)
             return self.recv()
         return payload.decode(errors='replace')
 

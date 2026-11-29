@@ -6,7 +6,7 @@
 
 - Each release now carries two assets: `GZDoom-Portable-1.7.4.zip` (all three
   engines, unchanged) and `GZDoom-Portable-1.7.4-lite.zip`, built by
-  `tools/make-lite.py`: the same three engines without the optional
+  `tools/build.py --lite`: the same three engines without the optional
   `game_widescreen_gfx.pk3` that every one of them ships. 46.5 MB becomes about
   29 MB with nothing removed from the engines' playable data.
 - The pack is cut out of all three containers: the `GZP_DATA` fields (4.11.3),
